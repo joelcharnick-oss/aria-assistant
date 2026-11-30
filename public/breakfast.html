@@ -122,6 +122,10 @@
 
     /* ═══ WHO ════════════════════════════════════════════════════════════ */
     #v-who{min-height:100dvh;background:linear-gradient(170deg,var(--k-top) 0%,var(--k-bot) 100%);display:flex;flex-direction:column;align-items:center;padding:52px 20px 48px;position:relative;}
+    .v-loading{min-height:100dvh;background:linear-gradient(170deg,var(--k-top) 0%,var(--k-bot) 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;}
+    .loading-spinner{width:44px;height:44px;border-radius:50%;border:4px solid rgba(255,255,255,.4);border-top-color:#fff;animation:loadspin .8s linear infinite;}
+    @keyframes loadspin{to{transform:rotate(360deg);}}
+    .loading-msg{color:#fff;font-weight:600;font-size:16px;opacity:.9;}
     .w-h1{font-family:'Fraunces',Georgia,serif;font-size:clamp(2em,8vw,3em);font-weight:700;color:var(--k-text);text-align:center;text-wrap:balance;margin-bottom:8px;}
     .w-sub{font-size:16px;color:var(--k-text2);text-align:center;margin-bottom:36px;}
     .kid-cards{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;width:100%;max-width:560px;}
@@ -155,6 +159,7 @@
     .bcard-emoji{font-size:clamp(3.6em,16vw,5.5em);line-height:1;filter:drop-shadow(1px 3px 6px rgba(0,0,0,.14));}
     .bcard-img{width:clamp(3.6em,16vw,5.5em);height:clamp(3.6em,16vw,5.5em);object-fit:cover;border-radius:12px;filter:drop-shadow(1px 3px 6px rgba(0,0,0,.18));}
     .t-emoji-img{width:28px;height:28px;object-fit:cover;border-radius:6px;flex-shrink:0;}
+    .h-emoji-img{width:1.2em;height:1.2em;object-fit:cover;border-radius:4px;display:inline-block;vertical-align:middle;}
     .sel-emoji-img{width:36px;height:36px;object-fit:cover;border-radius:8px;}
     .ov-img{height:.85em;width:.85em;object-fit:cover;border-radius:8px;display:inline-block;vertical-align:middle;}
     .bcard-name{font-size:clamp(.75em,2.6vw,.9em);font-weight:600;color:rgba(0,0,0,.68);text-align:center;line-height:1.2;}
@@ -279,8 +284,19 @@
 </head>
 <body>
 
+<!-- ── LOADING ────────────────────────────────────────────────────────────── -->
+<!-- Shown until the very first load() resolves. The server can take 30-50+
+     seconds to wake up on a cold start (Render free tier), which load()
+     now actually waits out instead of giving up after 3 seconds — this
+     screen is what covers that wait instead of briefly flashing the
+     parent Setup screen at the kids. -->
+<div id="v-loading" class="v-loading">
+  <div class="loading-spinner"></div>
+  <p class="loading-msg">Waking up the breakfast app…</p>
+</div>
+
 <!-- ── SETUP ──────────────────────────────────────────────────────────────── -->
-<div id="v-setup">
+<div id="v-setup" class="hidden">
   <div class="s-top">
     <div class="s-eyebrow">Morning Setup</div>
     <h1 class="s-h1">What's for <em>breakfast?</em></h1>
@@ -640,7 +656,17 @@ function applyState(data) {
 async function load() {
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 3000);
+    // Render's free tier can take 30-50+ seconds to wake from sleep after
+    // sitting idle — exactly what happens overnight, so the very FIRST
+    // load each morning (when the kids open the app) is the single most
+    // likely moment for this to matter. A short timeout here used to abort
+    // before the server ever got a chance to respond, marking
+    // serverAvailable false for the rest of that session — after which
+    // every pick silently never reached the server at all (see
+    // pushToServer below), looked fine locally the whole time, and then
+    // vanished the moment a later sync succeeded and overwrote it with the
+    // server's still-old data.
+    const timer = setTimeout(() => ctrl.abort(), 45000);
     const resp = await fetch('/api/breakfast', { signal: ctrl.signal });
     clearTimeout(timer);
     if (resp.ok) {
@@ -668,14 +694,21 @@ function clone(o){ return JSON.parse(JSON.stringify(o)); }
 // old state with no trace of what happened. Retries a few times with
 // backoff for a transient blip, then actually tells the user if it keeps
 // failing so a change is never lost without anyone knowing.
+//
+// This used to skip the attempt entirely whenever serverAvailable was
+// false — meaning if the page's very first load() happened to time out
+// (e.g. a slow Render cold start), every single save for the rest of that
+// session silently no-op'd with no retry at all, not even the backoff
+// below. Always attempt the push now; the retry/backoff/toast logic here
+// is the actual safety net for a genuinely unreachable server.
 function pushToServer(patch, attempt = 1) {
-  if (!serverAvailable) return;
   fetch('/api/breakfast', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
   }).then(resp => {
     if (!resp.ok) throw new Error('save failed: ' + resp.status);
+    serverAvailable = true; // a successful save means we're clearly connected now
   }).catch(() => {
     if (attempt < 5) {
       setTimeout(() => pushToServer(patch, attempt + 1), attempt * 1500);
@@ -763,7 +796,7 @@ function gradOf(id){ return (items[id]?.g) || XGRADS[hash(id)%XGRADS.length]; }
 function fxOf(id)  { return (items[id]?.fx)|| FXTYPES[hash(id)%FXTYPES.length]; }
 function btnOf(g)  { const m=g.match(/#([0-9A-Fa-f]{6})\)$/); return m?'#'+m[1]:'#444'; }
 function esc(s)    { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-function show(id)  { ['v-setup','v-who','v-pick'].forEach(v=>document.getElementById(v).classList.toggle('hidden',v!==id)); }
+function show(id)  { ['v-loading','v-setup','v-who','v-pick'].forEach(v=>document.getElementById(v).classList.toggle('hidden',v!==id)); }
 
 // ── Emoji picker state ─────────────────────────────────────────────────────────
 let pickerEmoji = '🍽';
@@ -1095,7 +1128,8 @@ function renderHistory() {
         const info = items[id] || entry.snapshot?.[id];
         if (!info) return null;
         const sub = entry.suboptsByItem?.[id];
-        return `${info.emoji} ${esc(info.name)}${sub ? ` <small style="opacity:.65">(${esc(sub)})</small>` : ''}`;
+        const emojiHTML = isImg(info.emoji) ? `<img src="${info.emoji}" class="h-emoji-img">` : info.emoji;
+        return `${emojiHTML} ${esc(info.name)}${sub ? ` <small style="opacity:.65">(${esc(sub)})</small>` : ''}`;
       }).filter(Boolean).join(', ') || '—';
       const time = new Date(entry.ts).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
       const row = document.createElement('div');
@@ -1813,7 +1847,8 @@ function downloadHistory() {
     (entry.itemIds || []).forEach(id => {
       const info = items[id] || entry.snapshot?.[id] || {name:id, emoji:''};
       const sub = entry.suboptsByItem?.[id] || '';
-      rows.push([date, time, entry.kid||'', info.name||'', info.emoji||'', sub]);
+      const emojiCol = isImg(info.emoji) ? '(custom image)' : (info.emoji || '');
+      rows.push([date, time, entry.kid||'', info.name||'', emojiCol, sub]);
     });
   });
   const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
