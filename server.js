@@ -164,14 +164,23 @@ app.get('/api/breakfast', async (req, res) => {
 //   choicesPatch:    { [kidName]: choiceEntry } merged into current.choices
 //                    per-kid, so two kids picking around the same time never
 //                    stomp each other's choice
-//   dayRollover:     "YYYY-MM-DD" — clears choices/activeSubopts for a new
-//                    day, but ONLY if current.choicesDate isn't already that
-//                    date. Every device independently notices a new day and
-//                    sends this on load, so this has to be a no-op once
-//                    someone's already rolled the day over — otherwise a
-//                    second device's rollover request landing after a kid's
-//                    pick (both are plausible around the same morning
-//                    window) would wipe that pick via a blind overwrite.
+//   guestsAdd:       [name, ...] added to current.guests — sleepover-guest
+//                    names added "for today", picking works just like a kid
+//   guestsRemove:    [name, ...] removed from current.guests
+//   patchDate:       "YYYY-MM-DD" the client believes is today. Sent
+//                    alongside choicesPatch/guestsAdd — any request that's
+//                    sensitive to the calendar day. If the server's stored
+//                    choicesDate is still an earlier date, THIS request
+//                    rolls the day over (clearing choices/activeSubopts/
+//                    guests) atomically before applying itself, so it can't
+//                    be recorded under a stale day and then wiped by a
+//                    catching-up dayRollover request afterward.
+//   dayRollover:     "YYYY-MM-DD" — same rollover, sent standalone (not
+//                    attached to a pick/guest) whenever a device's load()
+//                    notices a new day. A no-op once someone's already
+//                    rolled the day over, since every device notices
+//                    independently and would otherwise wipe anything a
+//                    pick/guest request already protected via patchDate.
 //   historyAppend:   [entry, ...] appended to current.history (never replaces it)
 //   historyClear:    true empties current.history
 app.post('/api/breakfast', async (req, res) => {
@@ -182,7 +191,8 @@ app.post('/api/breakfast', async (req, res) => {
       const choicesDateBefore = current.choicesDate;
       const {
         fields, itemsPatch, itemsDelete, activeAdd, activeRemove,
-        itemOrderAppend, itemOrderRemove, choicesPatch, patchDate, dayRollover, historyAppend, historyClear,
+        itemOrderAppend, itemOrderRemove, choicesPatch, patchDate, dayRollover,
+        guestsAdd, guestsRemove, historyAppend, historyClear,
       } = req.body || {};
       if (fields && typeof fields === 'object') {
         Object.assign(current, fields);
@@ -206,26 +216,35 @@ app.post('/api/breakfast', async (req, res) => {
       if (Array.isArray(itemOrderRemove) && itemOrderRemove.length) {
         current.itemOrder = (current.itemOrder || []).filter(id => !itemOrderRemove.includes(id));
       }
+      // Any request that's sensitive to "today" (a pick, adding a sleepover
+      // guest) carries the date the client believes is current as
+      // patchDate. If the server still has yesterday's date — its own
+      // dayRollover request hasn't landed yet, a real possibility since
+      // that's a separate fire-and-forget request, not guaranteed to arrive
+      // first — roll the day over right here, atomically with whatever this
+      // request is actually doing. Otherwise a dayRollover request running
+      // behind would show up afterward, see the stale date, and wipe
+      // whatever this request just added before it ever got protected.
+      if (typeof patchDate === 'string' && current.choicesDate !== patchDate) {
+        current.choices = {};
+        current.activeSubopts = {};
+        current.guests = [];
+        current.choicesDate = patchDate;
+      }
       if (choicesPatch && typeof choicesPatch === 'object') {
-        // A pick carries the date the client believes is "today". If the
-        // server still has yesterday's date (its own dayRollover request
-        // hasn't landed yet — a real possibility, since that's a separate
-        // fire-and-forget request from the same device, not guaranteed to
-        // arrive first), roll the day over right here, atomically with
-        // applying the pick. Otherwise a dayRollover request that was just
-        // running behind would show up afterward, see the stale date, and
-        // wipe the pick it never got a chance to protect.
-        if (typeof patchDate === 'string' && current.choicesDate !== patchDate) {
-          current.choices = {};
-          current.activeSubopts = {};
-          current.choicesDate = patchDate;
-        }
         current.choices = { ...(current.choices || {}), ...choicesPatch };
       }
       if (typeof dayRollover === 'string' && current.choicesDate !== dayRollover) {
         current.choices = {};
         current.activeSubopts = {};
+        current.guests = [];
         current.choicesDate = dayRollover;
+      }
+      if (Array.isArray(guestsAdd) && guestsAdd.length) {
+        current.guests = [...new Set([...(current.guests || []), ...guestsAdd])];
+      }
+      if (Array.isArray(guestsRemove) && guestsRemove.length) {
+        current.guests = (current.guests || []).filter(name => !guestsRemove.includes(name));
       }
       if (historyClear) {
         current.history = [];

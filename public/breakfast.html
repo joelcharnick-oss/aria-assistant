@@ -122,6 +122,10 @@
 
     /* ═══ WHO ════════════════════════════════════════════════════════════ */
     #v-who{min-height:100dvh;background:linear-gradient(170deg,var(--k-top) 0%,var(--k-bot) 100%);display:flex;flex-direction:column;align-items:center;padding:52px 20px 48px;position:relative;}
+    .v-loading{min-height:100dvh;background:linear-gradient(170deg,var(--k-top) 0%,var(--k-bot) 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;}
+    .loading-spinner{width:44px;height:44px;border-radius:50%;border:4px solid rgba(255,255,255,.4);border-top-color:#fff;animation:loadspin .8s linear infinite;}
+    @keyframes loadspin{to{transform:rotate(360deg);}}
+    .loading-msg{color:#fff;font-weight:600;font-size:16px;opacity:.9;}
     .w-h1{font-family:'Fraunces',Georgia,serif;font-size:clamp(2em,8vw,3em);font-weight:700;color:var(--k-text);text-align:center;text-wrap:balance;margin-bottom:8px;}
     .w-sub{font-size:16px;color:var(--k-text2);text-align:center;margin-bottom:36px;}
     .kid-cards{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;width:100%;max-width:560px;}
@@ -155,6 +159,7 @@
     .bcard-emoji{font-size:clamp(3.6em,16vw,5.5em);line-height:1;filter:drop-shadow(1px 3px 6px rgba(0,0,0,.14));}
     .bcard-img{width:clamp(3.6em,16vw,5.5em);height:clamp(3.6em,16vw,5.5em);object-fit:cover;border-radius:12px;filter:drop-shadow(1px 3px 6px rgba(0,0,0,.18));}
     .t-emoji-img{width:28px;height:28px;object-fit:cover;border-radius:6px;flex-shrink:0;}
+    .h-emoji-img{width:1.2em;height:1.2em;object-fit:cover;border-radius:4px;display:inline-block;vertical-align:middle;}
     .sel-emoji-img{width:36px;height:36px;object-fit:cover;border-radius:8px;}
     .ov-img{height:.85em;width:.85em;object-fit:cover;border-radius:8px;display:inline-block;vertical-align:middle;}
     .bcard-name{font-size:clamp(.75em,2.6vw,.9em);font-weight:600;color:rgba(0,0,0,.68);text-align:center;line-height:1.2;}
@@ -185,6 +190,22 @@
     .subopt-sheet.show{transform:translateY(0);}
     .subopt-dimmer{position:fixed;inset:0;z-index:140;background:rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .25s;}
     .subopt-dimmer.show{opacity:1;pointer-events:auto;}
+
+    /* Add-a-friend sheet */
+    .guest-sheet{position:fixed;bottom:0;left:0;right:0;background:#fff;border-radius:24px 24px 0 0;padding:24px 20px max(env(safe-area-inset-bottom,0px),36px);box-shadow:0 -8px 32px rgba(0,0,0,.22);z-index:150;transform:translateY(110%);transition:transform .32s cubic-bezier(.34,1.56,.64,1);}
+    .guest-sheet.show{transform:translateY(0);}
+    .guest-dimmer{position:fixed;inset:0;z-index:140;background:rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .25s;}
+    .guest-dimmer.show{opacity:1;pointer-events:auto;}
+    .guest-sheet-title{font-size:17px;font-weight:700;margin-bottom:14px;}
+    .guest-name-inp{width:100%;font-size:16px;padding:12px 14px;border-radius:var(--rMD);border:1.5px solid var(--p-edge,#ddd);margin-bottom:14px;box-sizing:border-box;}
+    .guest-sheet-actions{display:flex;gap:10px;}
+    .guest-sheet-actions .btn-confirm{flex:1;}
+
+    /* "+ Add a friend" card on the who screen */
+    .kcard-add{background:transparent !important;border:2.5px dashed rgba(255,255,255,.65) !important;box-shadow:none !important;}
+    .kcard-add .k-initial{background:rgba(255,255,255,.3);}
+    .kcard-remove{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:none;font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+    .k-guest-badge{font-size:11px;opacity:.65;font-weight:600;letter-spacing:.3px;}
     .subopt-title{font-family:'Fraunces',Georgia,serif;font-size:1.35em;font-weight:700;color:var(--k-text);text-align:center;margin-bottom:18px;line-height:1.2;}
     .subopt-opts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:20px;}
     .subopt-chip{padding:12px 22px;font-family:inherit;font-size:15px;font-weight:600;color:var(--k-text);background:rgba(0,0,0,.07);border:2px solid transparent;border-radius:var(--rPill);cursor:pointer;transition:background .15s,border-color .15s;}
@@ -263,8 +284,19 @@
 </head>
 <body>
 
+<!-- ── LOADING ────────────────────────────────────────────────────────────── -->
+<!-- Shown until the very first load() resolves. The server can take 30-50+
+     seconds to wake up on a cold start (Render free tier), which load()
+     now actually waits out instead of giving up after 3 seconds — this
+     screen is what covers that wait instead of briefly flashing the
+     parent Setup screen at the kids. -->
+<div id="v-loading" class="v-loading">
+  <div class="loading-spinner"></div>
+  <p class="loading-msg">Waking up the breakfast app…</p>
+</div>
+
 <!-- ── SETUP ──────────────────────────────────────────────────────────────── -->
-<div id="v-setup">
+<div id="v-setup" class="hidden">
   <div class="s-top">
     <div class="s-eyebrow">Morning Setup</div>
     <h1 class="s-h1">What's for <em>breakfast?</em></h1>
@@ -335,6 +367,18 @@
   <div class="kid-cards" id="kid-cards"></div>
   <div class="all-done hidden" id="all-done"></div>
   <button class="gear-btn" onclick="goSetup()" aria-label="Setup">⚙️</button>
+</div>
+
+<!-- ── ADD A FRIEND (sleepover guest) ──────────────────────────────────── -->
+<div class="guest-dimmer" id="guest-dimmer" onclick="closeGuestSheet()"></div>
+<div class="guest-sheet" id="guest-sheet">
+  <div class="guest-sheet-title">Add a friend for today 👋</div>
+  <input class="guest-name-inp" id="guest-name-inp" placeholder="Friend's name" maxlength="20"
+    onkeydown="if(event.key==='Enter'){event.preventDefault();confirmAddGuest();}">
+  <div class="guest-sheet-actions">
+    <button class="btn-confirm" onclick="confirmAddGuest()">Add</button>
+    <button class="btn-cancel-sm" onclick="closeGuestSheet()">Cancel</button>
+  </div>
 </div>
 
 <!-- ── PICK ───────────────────────────────────────────────────────────────── -->
@@ -543,8 +587,8 @@ const KPASTEL = [
 ];
 
 // ── Storage ────────────────────────────────────────────────────────────────────
-const SK = { items:'bf-items-v4', active:'bf-active-v4', choices:'bf-choices-v4', kids:'bf-kids-v4', history:'bf-history-v1', activeSubopts:'bf-activesubopts-v1', order:'bf-order-v1', featured:'bf-featured-v1', choicesDate:'bf-choicesdate-v1' };
-let items, active, choices, kids, history, activeSubopts, choicesDate;
+const SK = { items:'bf-items-v4', active:'bf-active-v4', choices:'bf-choices-v4', kids:'bf-kids-v4', history:'bf-history-v1', activeSubopts:'bf-activesubopts-v1', order:'bf-order-v1', featured:'bf-featured-v1', choicesDate:'bf-choicesdate-v1', guests:'bf-guests-v1' };
+let items, active, choices, kids, history, activeSubopts, choicesDate, guests;
 let serverAvailable = false;
 let historyExpanded = false;
 let _sheetOpts = [];
@@ -568,15 +612,18 @@ function applyState(data) {
   kids         = data.kids         || (() => { try { return JSON.parse(localStorage.getItem(SK.kids))         || ['Jonah','Lily']; } catch(e){ return ['Jonah','Lily']; } })();
   history      = data.history      || (() => { try { return JSON.parse(localStorage.getItem(SK.history))      || []; } catch(e){ return []; } })();
   activeSubopts = data.activeSubopts || (() => { try { return JSON.parse(localStorage.getItem(SK.activeSubopts)) || {}; } catch(e){ return {}; } })();
+  guests       = data.guests       || (() => { try { return JSON.parse(localStorage.getItem(SK.guests))        || []; } catch(e){ return []; } })();
   choicesDate  = data.choicesDate  || (() => { try { return localStorage.getItem(SK.choicesDate) || null; } catch(e){ return null; } })();
   // Auto-reset today's picks when the calendar day has rolled over, so nobody
   // has to remember to tap "Reset & hand to kids" the night before. History is
   // untouched — each pick was already logged permanently at the moment it was made.
+  // Sleepover guests are "for today" too, so they get cleared the same way.
   const _todayKey = new Date().toLocaleDateString('en-CA');
   const _dayRolledOver = choicesDate !== _todayKey;
   if (_dayRolledOver) {
     choices = {};
     activeSubopts = {};
+    guests = [];
     choicesDate = _todayKey;
   }
   itemOrder = data.itemOrder || (() => { try { return JSON.parse(localStorage.getItem(SK.order)) || Object.keys(items); } catch(e){ return Object.keys(items); } })();
@@ -592,6 +639,7 @@ function applyState(data) {
   localStorage.setItem(SK.activeSubopts,JSON.stringify(activeSubopts));
   localStorage.setItem(SK.order,        JSON.stringify(itemOrder));
   localStorage.setItem(SK.featured,     JSON.stringify(featured));
+  localStorage.setItem(SK.guests,       JSON.stringify(guests));
   localStorage.setItem(SK.choicesDate,  choicesDate);
   // Tell the server a new day started, so it can clear choices/activeSubopts
   // — but let the SERVER decide whether that's still true by the time this
@@ -608,7 +656,17 @@ function applyState(data) {
 async function load() {
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 3000);
+    // Render's free tier can take 30-50+ seconds to wake from sleep after
+    // sitting idle — exactly what happens overnight, so the very FIRST
+    // load each morning (when the kids open the app) is the single most
+    // likely moment for this to matter. A short timeout here used to abort
+    // before the server ever got a chance to respond, marking
+    // serverAvailable false for the rest of that session — after which
+    // every pick silently never reached the server at all (see
+    // pushToServer below), looked fine locally the whole time, and then
+    // vanished the moment a later sync succeeded and overwrote it with the
+    // server's still-old data.
+    const timer = setTimeout(() => ctrl.abort(), 45000);
     const resp = await fetch('/api/breakfast', { signal: ctrl.signal });
     clearTimeout(timer);
     if (resp.ok) {
@@ -636,14 +694,21 @@ function clone(o){ return JSON.parse(JSON.stringify(o)); }
 // old state with no trace of what happened. Retries a few times with
 // backoff for a transient blip, then actually tells the user if it keeps
 // failing so a change is never lost without anyone knowing.
+//
+// This used to skip the attempt entirely whenever serverAvailable was
+// false — meaning if the page's very first load() happened to time out
+// (e.g. a slow Render cold start), every single save for the rest of that
+// session silently no-op'd with no retry at all, not even the backoff
+// below. Always attempt the push now; the retry/backoff/toast logic here
+// is the actual safety net for a genuinely unreachable server.
 function pushToServer(patch, attempt = 1) {
-  if (!serverAvailable) return;
   fetch('/api/breakfast', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
   }).then(resp => {
     if (!resp.ok) throw new Error('save failed: ' + resp.status);
+    serverAvailable = true; // a successful save means we're clearly connected now
   }).catch(() => {
     if (attempt < 5) {
       setTimeout(() => pushToServer(patch, attempt + 1), attempt * 1500);
@@ -707,6 +772,14 @@ const save = {
     // request catches up afterward.
     pushToServer({ choicesPatch: { [kidName]: choices[kidName] }, patchDate: choicesDate });
   },
+  guestAdd(name) {
+    localStorage.setItem(SK.guests, JSON.stringify(guests));
+    pushToServer({ guestsAdd: [name], patchDate: choicesDate });
+  },
+  guestRemove(name) {
+    localStorage.setItem(SK.guests, JSON.stringify(guests));
+    pushToServer({ guestsRemove: [name] });
+  },
   historyAppend(entry) {
     localStorage.setItem(SK.history, JSON.stringify(history));
     pushToServer({ historyAppend: [entry] });
@@ -723,7 +796,7 @@ function gradOf(id){ return (items[id]?.g) || XGRADS[hash(id)%XGRADS.length]; }
 function fxOf(id)  { return (items[id]?.fx)|| FXTYPES[hash(id)%FXTYPES.length]; }
 function btnOf(g)  { const m=g.match(/#([0-9A-Fa-f]{6})\)$/); return m?'#'+m[1]:'#444'; }
 function esc(s)    { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-function show(id)  { ['v-setup','v-who','v-pick'].forEach(v=>document.getElementById(v).classList.toggle('hidden',v!==id)); }
+function show(id)  { ['v-loading','v-setup','v-who','v-pick'].forEach(v=>document.getElementById(v).classList.toggle('hidden',v!==id)); }
 
 // ── Emoji picker state ─────────────────────────────────────────────────────────
 let pickerEmoji = '🍽';
@@ -1055,7 +1128,8 @@ function renderHistory() {
         const info = items[id] || entry.snapshot?.[id];
         if (!info) return null;
         const sub = entry.suboptsByItem?.[id];
-        return `${info.emoji} ${esc(info.name)}${sub ? ` <small style="opacity:.65">(${esc(sub)})</small>` : ''}`;
+        const emojiHTML = isImg(info.emoji) ? `<img src="${info.emoji}" class="h-emoji-img">` : info.emoji;
+        return `${emojiHTML} ${esc(info.name)}${sub ? ` <small style="opacity:.65">(${esc(sub)})</small>` : ''}`;
       }).filter(Boolean).join(', ') || '—';
       const time = new Date(entry.ts).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
       const row = document.createElement('div');
@@ -1133,7 +1207,7 @@ function removeKid(i) {
 
 function renderChoices() {
   const el = document.getElementById('choices-display');
-  const valid = kids.filter(k=>k.trim());
+  const valid = [...kids.filter(k=>k.trim()), ...guests];
   if (!valid.length) { el.innerHTML = '<div class="no-choices">Add kids above to track choices.</div>'; return; }
   const list = document.createElement('div');
   list.className = 'choices-list';
@@ -1431,15 +1505,19 @@ function renderWho() {
   const grid = document.getElementById('kid-cards');
   const doneEl = document.getElementById('all-done');
   grid.innerHTML = '';
-  const valid = kids.filter(k=>k.trim());
+  const kidNames = kids.filter(k=>k.trim());
+  const valid = [...kidNames, ...guests];
   const allDone = valid.length > 0 && valid.every(k => choiceItems(choices[k]).length > 0);
 
   valid.forEach((name, i) => {
+    const isGuest = i >= kidNames.length;
     const c = choices[name];
     const citems = choiceItems(c);
     const card = document.createElement('div');
     card.className = `kcard${citems.length?' done':''}`;
     card.style.background = KPASTEL[i%KPASTEL.length];
+    const guestBadge = isGuest ? `<div class="k-guest-badge">Guest today</div>` : '';
+    const removeBtn = isGuest ? `<button class="kcard-remove" onclick="removeGuest('${esc(name)}',event)" aria-label="Remove ${esc(name)}">×</button>` : '';
     if (citems.length) {
       const emojisHTML = citems.map(it => isImg(it.emoji) ? `<img src="${it.emoji}" style="height:1.2em;width:1.2em;object-fit:cover;border-radius:4px;display:inline-block;vertical-align:middle;">` : it.emoji).join(' ');
       const names = (c.itemIds || (c.itemId ? [c.itemId] : [])).map(id => {
@@ -1447,18 +1525,24 @@ function renderWho() {
         const sub = c.suboptsByItem?.[id];
         return esc(it.name) + (sub ? ` <span style="opacity:.65;font-size:.85em">(${esc(sub)})</span>` : '');
       }).filter(Boolean).join(', ') || citems.map(it=>esc(it.name)).join(', ');
-      card.innerHTML = `
+      card.innerHTML = `${removeBtn}
         <div class="k-initial">${(name[0]||'?').toUpperCase()}</div>
-        <div class="k-kname">${esc(name)}</div>
+        <div class="k-kname">${esc(name)}</div>${guestBadge}
         <div class="k-choice"><div class="k-choice-emoji">${emojisHTML}</div><div>${names}</div></div>`;
     } else {
-      card.innerHTML = `
+      card.innerHTML = `${removeBtn}
         <div class="k-initial">${(name[0]||'?').toUpperCase()}</div>
-        <div class="k-kname">${esc(name)}</div>`;
-      card.addEventListener('click', () => goPick(name));
+        <div class="k-kname">${esc(name)}</div>${guestBadge}`;
+      card.addEventListener('click', (e) => { if (!e.target.closest('.kcard-remove')) goPick(name); });
     }
     grid.appendChild(card);
   });
+
+  const addCard = document.createElement('div');
+  addCard.className = 'kcard kcard-add';
+  addCard.innerHTML = `<div class="k-initial">+</div><div class="k-kname">Add a friend</div>`;
+  addCard.addEventListener('click', showAddGuestSheet);
+  grid.appendChild(addCard);
 
   if (allDone && valid.length) {
     doneEl.classList.remove('hidden');
@@ -1472,6 +1556,36 @@ function renderWho() {
     (remaining.length && remaining.length < valid.length)
       ? `${remaining.map(k=>k.split(' ')[0]).join(' & ')} — your turn!`
       : "Who's eating breakfast?";
+}
+
+// ── Sleepover guests ─────────────────────────────────────────────────────────
+function showAddGuestSheet() {
+  document.getElementById('guest-name-inp').value = '';
+  document.getElementById('guest-sheet').classList.add('show');
+  document.getElementById('guest-dimmer').classList.add('show');
+  setTimeout(() => document.getElementById('guest-name-inp').focus(), 50);
+}
+
+function closeGuestSheet() {
+  document.getElementById('guest-sheet').classList.remove('show');
+  document.getElementById('guest-dimmer').classList.remove('show');
+}
+
+function confirmAddGuest() {
+  const name = document.getElementById('guest-name-inp').value.trim();
+  if (!name) { toast('Enter a name'); return; }
+  if (kids.includes(name) || guests.includes(name)) { toast('Already on the list'); return; }
+  guests.push(name);
+  save.guestAdd(name);
+  closeGuestSheet();
+  renderWho();
+}
+
+function removeGuest(name, e) {
+  e.stopPropagation();
+  guests = guests.filter(g => g !== name);
+  save.guestRemove(name);
+  renderWho();
 }
 
 // ── Grid ───────────────────────────────────────────────────────────────────────
@@ -1733,7 +1847,8 @@ function downloadHistory() {
     (entry.itemIds || []).forEach(id => {
       const info = items[id] || entry.snapshot?.[id] || {name:id, emoji:''};
       const sub = entry.suboptsByItem?.[id] || '';
-      rows.push([date, time, entry.kid||'', info.name||'', info.emoji||'', sub]);
+      const emojiCol = isImg(info.emoji) ? '(custom image)' : (info.emoji || '');
+      rows.push([date, time, entry.kid||'', info.name||'', emojiCol, sub]);
     });
   });
   const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
@@ -1774,9 +1889,9 @@ async function syncFromServer() {
   // whatever they haven't saved yet.
   const typing = document.activeElement && ['INPUT','TEXTAREA'].includes(document.activeElement.tagName);
   if (formOpen || typing) return;
-  const before = JSON.stringify({ items, active: [...active], choices, kids, activeSubopts });
+  const before = JSON.stringify({ items, active: [...active], choices, kids, activeSubopts, guests });
   await load();
-  const after = JSON.stringify({ items, active: [...active], choices, kids, activeSubopts });
+  const after = JSON.stringify({ items, active: [...active], choices, kids, activeSubopts, guests });
   if (before === after) return;
   // State changed — re-render current view
   const cur = ['v-setup','v-who','v-pick'].find(v => !document.getElementById(v).classList.contains('hidden'));
