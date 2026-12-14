@@ -55,21 +55,19 @@ The most-reported problem. A series of separate race conditions, each fixed:
 | Nov 4 | `4571aae` | Day-rollover reset raced the morning's first picks (44% failure in stress test → 0%) |
 | Nov 6 | `c0ab49b` | Added write audit log at `GET /api/debug-log` |
 
-**Open — likely remaining cause (found Nov 20, not yet fixed):**
-`load()` in `public/breakfast.html` gives up after **3 seconds**. On Render's
-free tier the server sleeps after ~15 min idle and takes ~50 s to wake. When an
-always-open device (the kitchen iPad PWA resumed from the app switcher)
-re-syncs against a sleeping server, `load()` times out and sets
-`serverAvailable = false`. From then on `pushToServer()` **returns without
-sending anything and without any warning** — picks are saved only to that
-device's localStorage. The next successful sync (≤5 min later, or on refocus)
-applies the server's state, which never received those picks, so they vanish
-from the screen and from history. This matches "picks were there, then gone."
+**Likely remaining cause (found Nov 20, fixed Nov 30 in `16e3344`):**
+`load()` in `public/breakfast.html` gave up after **3 seconds**. On Render's
+free tier the server sleeps after ~15 min idle and takes ~50 s to wake. A
+device re-syncing against a sleeping server (e.g. the first load each morning)
+timed out and set `serverAvailable = false`, after which `pushToServer()`
+silently skipped every save. The next successful sync applied the server's
+state, which never received those picks, so they vanished from the screen and
+from history ("picks were there, then gone").
 
-Possible fixes: retry/lengthen the load timeout and keep retrying in the
-background; queue patches while offline instead of dropping them; show a
-banner when `serverAvailable` is false; or move to a paid Render instance
-(no sleep).
+Fix: the initial load now waits up to 45 s (with a loading screen), and
+`pushToServer()` always attempts the save, so an offline save gets the
+retry/backoff/toast path instead of being dropped. If picks still disappear
+after this fix is live, it's a new cause: check `/api/debug-log` that morning.
 
 **Diagnosing:** `GET /api/debug-log` shows recent writes, but it is in memory
 only — a free-tier spin-down erases it, so check it the same morning. A write
@@ -81,8 +79,8 @@ with non-empty `choicesKidsBefore` and empty `choicesKidsAfter` without a
 `c9592fd`: failed saves were swallowed with `.catch(() => {})` — now retried
 with backoff, then a toast. `GET /api/breakfast` returned `200 {}` on a Redis
 error — now returns 500 so clients keep their local copy. Setup screen shows a
-banner if `/api/status` reports Redis broken. (Note: the `serverAvailable =
-false` path in #2 still drops saves silently.)
+banner if `/api/status` reports Redis broken. (The `serverAvailable = false` path
+in #2 that still dropped saves silently was fixed in `16e3344`.)
 
 ## 4. Free tier's disk is wiped on every restart/deploy
 
@@ -98,14 +96,17 @@ app switcher never reloads. Fixed with a 5-minute periodic resync (`cc17793`).
 ## 6. Vulnerable dependencies (Oct 22)
 
 `38ded13`: `npm audit fix` for proxy-addr (critical), follow-redirects (high),
-qs/body-parser/express (moderate). Daily `npm audit --audit-level=high` now
+qs/body-parser/express (moderate). Recurred: follow-redirects 1.16.0–1.16.1
+(GHSA-mrwp-f3q8-3g9p, high) patched in `f9db931`. Daily `npm audit --audit-level=high` now
 watches for new ones.
 
 ## 7. Hard-coded Claude model ID (Aug 18)
 
 The insights endpoint first used a wrong model ID (`4e70a20`). Both
 `/whatsapp` and `/api/insights` hard-code `claude-opus-4-6`; when Anthropic
-retires that model, both break. The weekly check looks for a retirement
+retires that model, both break. As of Dec 14, 2026 it is Active, tentative
+retirement "not sooner than February 5, 2027" — switch before then.
+The weekly check looks for a retirement
 notice.
 
 ## 8. Smaller fixed bugs
