@@ -1780,12 +1780,22 @@ async function getInsights() {
   resultEl.innerHTML = '<div class="insights-loading">✨ Analyzing breakfast habits…</div>';
   if (btn) btn.disabled = true;
   try {
+    // Send names only. Custom items store their photo as a data URL, and
+    // every history entry carries a snapshot of it, so sending everything
+    // grew past the server's body limit and failed as "Could not connect".
+    const slimHistory = history.map(e => ({
+      kid: e.kid, ts: e.ts, itemIds: e.itemIds, suboptsByItem: e.suboptsByItem,
+      snapshot: e.snapshot ? Object.fromEntries(Object.entries(e.snapshot).map(([id, v]) => [id, { name: v?.name }])) : undefined,
+    }));
+    const slimItems = Object.fromEntries(Object.entries(items).map(([id, v]) => [id, { name: v?.name }]));
     const resp = await fetch('/api/insights', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ history, items, kids, kidFilter: insightKid, timeRange: insightRange }),
+      body: JSON.stringify({ history: slimHistory, items: slimItems, kids, kidFilter: insightKid, timeRange: insightRange }),
     });
-    const data = await resp.json();
+    let data;
+    try { data = await resp.json(); }
+    catch (_) { data = { error: `Error: the server replied with HTTP ${resp.status}. Try again.` }; }
     resultEl.innerHTML = `<div class="insights-text">${esc(data.insight || data.error || 'Something went wrong.')}</div>`;
   } catch(e) {
     resultEl.innerHTML = '<div class="insights-text" style="color:var(--p-red)">Could not connect. Try again.</div>';
