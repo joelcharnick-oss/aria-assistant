@@ -17,6 +17,21 @@ const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 // docs/known-issues.md #7.
 const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
 
+// Newer models can return other content blocks (e.g. thinking) before the
+// text, so don't assume content[0] is text: join every text block.
+function replyText(response) {
+  const text = (response.content || [])
+    .filter(b => b.type === 'text')
+    .map(b => b.text)
+    .join('')
+    .trim();
+  if (!text) {
+    const types = (response.content || []).map(b => b.type).join(', ') || 'none';
+    throw new Error(`Claude returned no text (stop_reason: ${response.stop_reason}; blocks: ${types})`);
+  }
+  return text;
+}
+
 // Conversation memory per user (in-memory, resets on restart)
 const conversations = {};
 
@@ -49,12 +64,12 @@ app.post('/whatsapp', async (req, res) => {
   try {
     const response = await anthropic.messages.create({
       model: CLAUDE_MODEL,
-      max_tokens: 1024,
+      max_tokens: 4096,
       system: ARIA_SYSTEM,
       messages: conversations[from],
     });
 
-    const reply = response.content[0].text;
+    const reply = replyText(response);
     conversations[from].push({ role: 'assistant', content: reply });
 
     console.log(`[${new Date().toISOString()}] Aria replied: ${reply.substring(0, 100)}...`);
@@ -321,10 +336,10 @@ app.post('/api/insights', async (req, res) => {
   try {
     const response = await anthropic.messages.create({
       model: CLAUDE_MODEL,
-      max_tokens: 600,
+      max_tokens: 4096,
       messages: [{ role: 'user', content: prompt }],
     });
-    res.json({ insight: response.content[0].text });
+    res.json({ insight: replyText(response) });
   } catch (err) {
     console.error('Insights error:', err.message);
     res.status(500).json({ error: `Error: ${err.message}` });
