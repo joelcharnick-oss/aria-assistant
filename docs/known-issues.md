@@ -118,7 +118,10 @@ The weekly check looks for a retirement notice.
 
 ## Other notes
 
-- `GET /api/debug-log` is public and includes device IP addresses and user
-  agents. Consider removing it or requiring a token once #2 is settled.
+- `GET /api/debug-log` is public. Since Dec 22, 2026 it no longer shows IP
+  addresses or user agents: each write has an anonymous `device` label
+  (e.g. `iPad-3f9a1c2b`; the hash changes on every restart). Full details are
+  still in the Render logs. Consider removing it or requiring a token once #2
+  is settled.
 - Conversation memory for the WhatsApp assistant is in memory and resets on
   every restart/spin-down (by design, but worth knowing).

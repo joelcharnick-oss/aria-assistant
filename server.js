@@ -142,11 +142,26 @@ function serialize(fn) {
 // immediately before/after) instead of reconstructed from memory after the
 // fact. In-memory only — fine for same-day diagnosis; doesn't need to
 // survive a restart. Capped so it can't grow unbounded.
+//
+// The public log doesn't show IP addresses or full user agents. Each write
+// gets an anonymous device label instead (device type + a short hash of
+// IP/user agent, salted per process), which is enough to tell devices apart.
+// The full details still go to the server console (Render logs, private).
 const breakfastWriteLog = [];
+const DEVICE_SALT = require('crypto').randomBytes(16).toString('hex');
+function deviceLabel(ip, ua) {
+  const type = /iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone'
+    : /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? 'Mac'
+    : /Windows/.test(ua) ? 'Windows' : 'Other';
+  const hash = require('crypto').createHash('sha256')
+    .update(`${DEVICE_SALT}|${ip}|${ua}`).digest('hex').slice(0, 8);
+  return `${type}-${hash}`;
+}
 function logBreakfastWrite(entry) {
-  breakfastWriteLog.push({ ts: Date.now(), iso: new Date().toISOString(), ...entry });
-  if (breakfastWriteLog.length > 300) breakfastWriteLog.shift();
   console.log('[breakfast-write]', JSON.stringify(entry));
+  const { ip, ua, ...rest } = entry;
+  breakfastWriteLog.push({ ts: Date.now(), iso: new Date().toISOString(), ...rest, device: deviceLabel(ip, ua) });
+  if (breakfastWriteLog.length > 300) breakfastWriteLog.shift();
 }
 
 app.get('/api/debug-log', (req, res) => {
