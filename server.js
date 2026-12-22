@@ -6,7 +6,8 @@ const twilio = require('twilio');
 
 const app = express();
 app.use(express.urlencoded({ extended: false }));
-app.use(express.json());
+// Generous limit: breakfast data includes small custom-item photos (data URLs).
+app.use(express.json({ limit: '5mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
