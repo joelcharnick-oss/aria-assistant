@@ -11,6 +11,11 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
+// Claude model used by /whatsapp and /api/insights. Change it here (or set
+// CLAUDE_MODEL on Render) when Anthropic retires this model — see
+// docs/known-issues.md #7.
+const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
+
 // Conversation memory per user (in-memory, resets on restart)
 const conversations = {};
 
@@ -42,7 +47,7 @@ app.post('/whatsapp', async (req, res) => {
 
   try {
     const response = await anthropic.messages.create({
-      model: 'claude-opus-4-6',
+      model: CLAUDE_MODEL,
       max_tokens: 1024,
       system: ARIA_SYSTEM,
       messages: conversations[from],
@@ -314,7 +319,7 @@ app.post('/api/insights', async (req, res) => {
 
   try {
     const response = await anthropic.messages.create({
-      model: 'claude-opus-4-6',
+      model: CLAUDE_MODEL,
       max_tokens: 600,
       messages: [{ role: 'user', content: prompt }],
     });

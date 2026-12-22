@@ -103,11 +103,12 @@ watches for new ones.
 ## 7. Hard-coded Claude model ID (Aug 18)
 
 The insights endpoint first used a wrong model ID (`4e70a20`). Both
-`/whatsapp` and `/api/insights` hard-code `claude-opus-4-6`; when Anthropic
-retires that model, both break. As of Dec 14, 2026 it is Active, tentative
-retirement "not sooner than February 5, 2027" — switch before then.
-The weekly check looks for a retirement
-notice.
+`/whatsapp` and `/api/insights` used a hard-coded `claude-opus-4-6`, whose
+tentative retirement is "not sooner than February 5, 2027". On Dec 22, 2026
+both were switched to one `CLAUDE_MODEL` constant at the top of `server.js`,
+set to `claude-opus-5-5` (can be overridden with a `CLAUDE_MODEL` environment
+variable on Render). When that model is retired, change it in that one place.
+The weekly check looks for a retirement notice.
 
 ## 8. Smaller fixed bugs
 
